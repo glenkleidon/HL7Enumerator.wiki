@@ -10,10 +10,14 @@
 
 ## Extracting Fields (_Low Level Access_)
 
-## Using the Data Type Extensions (Automatically converting to HL7 Data Types)
+## Using the Data Type Extensions (_Automatically Converting Fields to HL7 DataTypes_)
+
+### Common Data Types 
+
+### Adding Custom Data Type Extensions
 
 ## Using HL7 Table References for _**Coded Elements**_
 
-## Example Code
+## Code Examples
 
 
