@@ -447,7 +447,16 @@ repository....._
 Assuming we have the required tables, coded values in objects (and nested children) can be automatically attached when it is assigned ot an element.
 Each datatype consists of a set of Identifiers where data might be coded.
 
-
+The library includes a primitive for autmatically
+assigning the data tables to a data type. As there
+are a very large number of possible combinations of
+datatype and Field across languages and HL7 versions
+it is strongly recommended that the developer write
+extension methods based on specific requirements of
+the application.
+The process is: First, Get an instance of a table provider
+Eg: The 'FolderDataTableProvider'
+Using tables in folder: .\ExampleTables
 
 // First Use a Table Provider as a source of tables. 
 // The File Provider can access any table in a folder by TableID is very useful for this purpose
