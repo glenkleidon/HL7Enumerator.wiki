@@ -407,7 +407,7 @@ Identifier Properties: with NO table attached.
 
 ## Manually Attach a Data Table from the In-Memory Provider
 
-Tables are made available through an interface _IDataTableProvider_ in the 
+Tables are made available through an interface _IDataTableProvider_.
 
 ```
 namespace HL7Enumerator.HL7Tables.Interfaces
@@ -438,15 +438,16 @@ Console.WriteLine($" Description: {pt1IdTypeCode.Description}");
 Console.WriteLine($" Notes  : {pt1IdTypeCode.Notes.First()}...");
 ```
 
-## Automatically Attach suitable tables to the Data type as we read Assign it.
-
 _.... the following notes are a work in progress - see the Example1.exe in the
 repository....._
 
 
-// Assuming we hav the required tables, each datatype consists of a set of 
-// Identifiers where data might be coded.
-DisplayAutomaticDataTableAssignment();
+## Automatically Attach suitable tables to the Data type
+
+Assuming we have the required tables, coded values in objects (and nested children) can be automatically attached when it is assigned ot an element.
+Each datatype consists of a set of Identifiers where data might be coded.
+
+
 
 // First Use a Table Provider as a source of tables. 
 // The File Provider can access any table in a folder by TableID is very useful for this purpose
