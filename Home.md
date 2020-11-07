@@ -44,7 +44,7 @@ There are 3 methods for creating a HL7Message object instantce from Text;
   var mesgExplicit = (HL7Message)msgText;
 ```
 
-### Method 3 : Use the Constructor;
+### Method 3 : Use the Constructor
 ```
   var mesgFromCtor = new HL7Message(msgText);
 ```
@@ -97,7 +97,7 @@ A whole PD1 Segment :
 
 ### Extract a Repeating Field 
 ```
-  Console.WriteLine("\A SET of repeating Fields: eg PID.3[]");
+  Console.WriteLine("A SET of repeating Fields: eg PID.3[]");
   var c = 0;
   mesg.Element("PID.3[]").ForEach(id => Console.WriteLine($"Repitition {++c}: {id}"));
 ```
@@ -115,6 +115,7 @@ Use the `HL7Message.ALLSegments` property with LINQ to extract and manipulate an
 
 ### Using Primitive (Low Level) Elements
 
+Extract the Name Part of each OBX Result Name field into an IEnumerable<HL7Element>.
 ```
   Console.WriteLine("Test Names: ");
   var OBXTestNames = mesg.AllSegments("OBX").Select(o => o.Element("*.3.2"));
@@ -137,10 +138,11 @@ The message contains 3 Test Results:
 
 ### Use LINQ on any Element at any level to iterate over sub-elements
 
+Get just the populated fields of a PD1.4 (Primary Care provider)
 ```
   var NonEmptyComponentsInPD1 =
   mesg.Element("PD1.4").Where(f => !string.IsNullOrWhiteSpace(f));
-  Console.WriteLine($"PID.3 has {(mesg.Element("PD1.4").Count)} components, and {NonEmptyComponentsInPD1.Count()} have data");
+  Console.WriteLine($"PID.4 has {(mesg.Element("PD1.4").Count)} components, and {NonEmptyComponentsInPD1.Count()} have data");
   foreach (var component in NonEmptyComponentsInPD1) Console.WriteLine($"  {component}");
 ```
 
@@ -155,6 +157,8 @@ PID.3 has 9 components, and 5 have data
 ```
 
 ## Use Self Defined Constants for Cleaner Code.
+It is recommended that for each field you intend to use in your application a 
+constant be defined.  
 
 ```
   const string PatientFamilyName = "PID.5.1";
@@ -167,6 +171,20 @@ PID.3 has 9 components, and 5 have data
 ```
 Patients Name is : SMITH, CURTIS.
 ```
+This make the code a lot easier to read and maintain.
+
+Depending on your application, the right approach is probably defined a constants
+sub class in a class the implements the specific behaviour you want to address.  For example
+a class that extract the numeric and structured numeric result data from a results, Create \
+a `class NumericResults` with a subclass of `NumericResults.Constants`.
+
+Then `constants` might contain _ResultValue = "*.5"_, _ResultName = "*.3.2"_ ,
+_ResultCode="*.3.1"_, _ResultCodingSystem = "*3.2.3"_ (and similar for alternates).  
+
+Alternatively (and preferrably) you could define _ResultField="*.5.1"_ and 
+_ResultIdentifiers = "*.3"_ and then use these in a Linq query to extract all Numeric and 
+Structured numerics OBX values from each OBR.  Then cast the returned elements as an 
+approrpriate Datatype (**NM**, **SN** etc for result and **CE** for the Identifiers).
 
 
 ## Use the "HL7Types" Namespace Helpers to safely get contents without Null checking
@@ -286,7 +304,7 @@ Note, in the case above, it is ok to use _AsXPN()_ because we know there is only
 data. But **PID.5** should typically be address using the _AsXPN**s**()_ to return an IEnumerable of 
 _XPN_.
 
-From the 2.4 Spec, **PID.3** is a replicating field of CX 's.  The included _AsCX**s**()_ method is  
+From the 2.4 Spec, **PID.3** is a replicating field of **CX**'s.  The included _AsCX**s**()_ method is
 a simple extension method returning a CX_CompositeId type (supporting the IHL7Type interface).
 If the include CX datatype is not suitable for your purpose, it is very easy to make your own.  
 Just Implement the HL7Type interface using the low level methods.
@@ -326,15 +344,127 @@ ID: 212323112
   Issuer:AUTH
 ```
 
+## Date Conversions
+
+HL7 DataTypes supports DateTime conversion automatically managing TimeZone information.
+
+The following time examples use these elements...
+
+```
+var ptDOB = "PID.7";
+var mesgTime = "MSH.7";
+
+var dob = mesg.Element(ptDOB);
+var mesgTs = mesg.Element(mesgTime);
+```
+
+### HL7Element.AsDateTime([DateTimeStyle])
+
+Convert Dates in UTC and Local Format
+Converts to DateTime storing timezone information if included and converting to UTC if possible.
+
+```
+Console.WriteLine($"DOB.AsDateTime() {mesg.Element(ptDOB)} does not have Timezone, so assume Local");
+Console.WriteLine($"  {dob.AsDateTime()} = {dob.AsDateTime().Value.ToString("o")}");
+Console.WriteLine($"msgTs.AsDateTime() {mesg.Element(mesgTime)} has Time Timezone. Stored as UTC.");
+Console.WriteLine($"  {mesgTs.AsDateTime()} = {mesgTs.AsDateTime().Value.ToString("o")}");
+```
+
+```
+DOB.AsDateTime() 19680219 does not have Timezone, so assume Local
+  19/02/1968 12:00:00 AM = 1968-02-19T00:00:00.0000000
+msgTs.AsDateTime() 20191020050600+1000 has Time Timezone. Stored as UTC.
+  19/10/2019 7:06:00 PM = 2019-10-19T19:06:00.0000000Z
+```  
+
+### HL7Element.AsLocalTime()
+
+If you want to work in localTime, ALWAYS use the AsLocalTime() method
+Converts to current Local regardless of Original TimeZone
+and current daylight saving settings.
+
+```
+Console.WriteLine($"DOB {mesg.Element(ptDOB)} No timezone, so display Current LOCAL");
+Console.WriteLine($"  {dob.AsLocalTime()} = {dob.AsLocalTime().Value.ToString("o")}");
+Console.WriteLine($"msgTime {mesg.Element(mesgTime)} Has TimeZone Shows in Current local");
+Console.WriteLine($"  {mesgTs.AsLocalTime()} = {mesgTs.AsLocalTime().Value.ToString("o")}");
+```
+
+```
+DOB 19680219 No timezone, so display Current LOCAL
+  19/02/1968 12:00:00 AM = 1968-02-19T00:00:00.0000000+11:00
+msgTime 20191020050600+1000 Has TimeZone Shows in Current local
+  20/10/2019 6:06:00 AM = 2019-10-20T06:06:00.0000000+11:00
+```
+
+### HL7Element.AsUTCTime()
+
+If you want to work in UTC time, ALWAYS use the AsUTCTime() method.
+Converts to UTC regardless of the original timezone but preserves
+local behaviour for timestamps without Timezone information.
+
+```
+DisplayAsUTCDateTimeInformation();
+Console.WriteLine($"DOB {mesg.Element(ptDOB)} No Timezone, So safe to assume local to you");
+Console.WriteLine($"  {dob.AsUTCTime()} = {dob.AsUTCTime().Value.ToString("o")}");
+Console.WriteLine($"DOB {mesg.Element(ptDOB)} No Timezone, but can be forced to UTC.");
+Console.WriteLine($"  {dob.AsDateTime(DateTimeStyles.AssumeUniversal).Value.ToString("o")}");
+Console.WriteLine($"msgTime {mesg.Element(mesgTime)} is converted to UTC Time.");
+Console.WriteLine($"  {mesgTs.AsUTCTime()} = {mesgTs.AsUTCTime().Value.ToString("o")}" );
+```
+
+```
+DOB 19680219 No Timezone, So safe to assume local to you
+  19/02/1968 12:00:00 AM = 1968-02-19T00:00:00.0000000
+DOB 19680219 No Timezone, but can be forced to UTC.
+  1968-02-19T11:00:00.0000000+11:00
+msgTime 20191020050600+1000 is converted to UTC Time.
+  19/10/2019 7:06:00 PM = 2019-10-19T19:06:00.0000000Z
+```
+
+## Numeric Data Type Conversions
+
+There are Extension Methods for the _**NM_Numeric**_ Datatype allowing
+for both **implicit** and **explicit** numeric conversion.   Use
+which ever method you prefer (they are equivalent).
+
+Exceptions wil be raised if the value will not cast.
+
+```
+const string ResultValue = "OBX[1].5";
+
+// Examples:
+var result1 = mesg.Element(ResultValue).AsNM();
+int nmAsInt = result1.AsInteger();
+var nmAsFloat = result1.AsFloat();
+double nmAsdouble = result1;
+var nmAsCurrency = (decimal)result1;
+Console.WriteLine($"Result 1 ToString() {result1}");
+Console.WriteLine($"Result 1 {nmAsInt.GetType().Name} value {nmAsInt}");
+Console.WriteLine($"Result 1 {nmAsFloat.GetType().Name} value {nmAsFloat:0.0}");
+Console.WriteLine($"Result 1 {nmAsdouble.GetType().Name} value {nmAsdouble:0.00000000}");
+Console.WriteLine($"Result 1 {nmAsCurrency.GetType().Name} value {nmAsCurrency:0.00}");
+
+```
+
+```
+Result 1 ToString() 59
+Result 1 Int32 value 59
+Result 1 Single value 59.0
+Result 1 Double value 59.00000000
+Result 1 Decimal value 59.00
+```
+
 ## Defining Custom Data Types
 
-This library bases the defined data types using the [Australian Reference Website]((https://confluence.hl7australia.com/) as a reference.  However, the 
-The Framework is easily extended to make Custom Data Types and is no way restricted to these definitions.
+This library bases the defined data types using the [Australian Reference Website](https://confluence.hl7australia.com/) as a reference.  However, the 
+the Framework is easily extended to make **Custom Datatypes** and is _no way restricted_ to these definitions.
 
-One Alternative in the case where no type has been defined, you can use the low level elements OR Self Element references to extract the data.  _HOWEVER_ it is better to define your own Custom Type.
+In the case where no type has been defined in the libarary, it is possible to use the low level elements 
+OR the Safe Element references to extract the data.
 
-See the Custom Data Types example (TO DO!)[] in this repository.
-
+```
+...
 Console.WriteLine($" Found {ids.Count} Ids Using Elements (low level)");
 foreach (var id in ids)
 {
@@ -349,9 +479,30 @@ Console.WriteLine($"ID: {id}"); // implict string casting
 if (id.Count > 4) Console.WriteLine($"  IDType:{id[4]}");
 if (id.Count > 3) Console.WriteLine($"  Issuer:{id[3]}");
 }
+```
 
+_HOWEVER_ it is better to define your own Custom Type extension.  This is simple to do and
+makes your code far more maintainable.
 
-# HL7 Data Type Support.
+```
+...
+Console.WriteLine($" Found {ids.Count} Ids Using Elements (low level)");
+var myElements = ids.AsMyElements();
+
+myElements.toList().ForEach( 
+   e=> 
+    Console.Writeln(IdType: {e.IdType}";
+    Console.Writeln(Issuer: {e.Issuer}";
+ )
+
+```
+
+See the Custom Data Types example [TO DO!]() in this repository.
+_note: the example does not yet exist, but look at **DataTypes.SAD_StreetAddress** for example 
+without Coded Elements and **DataTypes.HD_HierarchicDesignator** for an example with 
+coded elements deriving from `HL7TypeBase` and implementing `Ihl7Type`._
+
+# HL7 Data Table Support.
 
 The Coded Value Data types **IS** and **ID** may contain values that need to be linked
 to a Defined Table to explain their meaning.
@@ -407,7 +558,7 @@ Identifier Properties: with NO table attached.
 
 ## Manually Attach a Data Table from the In-Memory Provider
 
-Tables are made available through an interface _IDataTableProvider_.
+Tables are made available through an interface _IDataTableProvider_. 
 
 ```
 namespace HL7Enumerator.HL7Tables.Interfaces
@@ -430,7 +581,7 @@ extracted in the example above.
 var tables = ManuallyCreateTablesIntoAInMemoryProvider();
 pt1IdTypeCode.Table = tables.GetCodeTable("0203");
 
-Console.WriteLine("\r\nIdentifier Properties: with table 0203 attached.");
+Console.WriteLine("Identifier Properties: with table 0203 attached.");
 Console.WriteLine($" Value  (Unvalidated)   : {pt1IdTypeCode.Value}");
 Console.WriteLine($" CodedValue (Validated) : {pt1IdTypeCode.CodedValue}");
 Console.WriteLine($" BestValue  (Coded Or Value): {pt1IdTypeCode.BestValue}");
@@ -438,54 +589,75 @@ Console.WriteLine($" Description: {pt1IdTypeCode.Description}");
 Console.WriteLine($" Notes  : {pt1IdTypeCode.Notes.First()}...");
 ```
 
-_.... the following notes are a work in progress - see the Example1.exe in the
-repository....._
+## Automated Table Assignment to Coded Elements
 
+The library includes a primitive for autmatically assigning the data tables to a
+data type. As there are a very large number of possible combinations of Datatypes
+and Field across languages and HL7 versions it is strongly recommended that the 
+developer write extension methods based on specific requirements of the application.
 
-## Automatically Attach suitable tables to the Data type
+The process is: 
 
-Assuming we have the required tables, coded values in objects (and nested children) can be automatically attached when it is assigned ot an element.
-Each datatype consists of a set of Identifiers where data might be coded.
+    1. Get an instance of a table provider.
+	Eg: The built-in _**FolderDataTableProvider**_
 
-The library includes a primitive for autmatically
-assigning the data tables to a data type. As there
-are a very large number of possible combinations of
-datatype and Field across languages and HL7 versions
-it is strongly recommended that the developer write
-extension methods based on specific requirements of
-the application.
-The process is: First, Get an instance of a table provider
-Eg: The 'FolderDataTableProvider'
-Using tables in folder: .\ExampleTables
+	The File Provider can access any table in a folder by TableID is very useful for this purpose
 
-// First Use a Table Provider as a source of tables. 
-// The File Provider can access any table in a folder by TableID is very useful for this purpose
-var HL7TablesFolder = Path.Combine(
-Path.GetDirectoryName(Assembly.GetExecutingAssembly().GetName().CodeBase).Substring(6), 
-"ExampleTables");
-Console.WriteLine($"The process is: First, Get an instance of a table provider");
-Console.WriteLine("Eg: The 'FolderDataTableProvider'");
+	```
+	var HL7TablesFolder = Path.Combine(
+	Path.GetDirectoryName(Assembly.GetExecutingAssembly().GetName().CodeBase).Substring(6), 
+	"ExampleTables");
 
-var tablesFromFolder = new FolderDataTableProvider(HL7TablesFolder);
-Console.WriteLine($"Using tables in folder:{tablesFromFolder.Folder}");
+	var tablesFromFolder = new FolderDataTableProvider(HL7TablesFolder);
+	Console.WriteLine($"Using tables in folder:{tablesFromFolder.Folder}");
 
-Console.WriteLine("Next, Look at the DataType (eg CX) to determine the number of Coded Elements in total");
-Console.WriteLine($"A CX data has {CX_CompositeId.TotalCodedFieldCount} Coded elements. I need a List of corresponding table names");
+	```
 
-// You will need 1 table reference for each Coded Item, in exact order that they will be constructed.
-Console.WriteLine("Add Required Table names to a String List IN Constructor Order\r\n");
-var tableIds = new List<string>();
-tableIds.Add("0061"); // CX_CompositeId.CheckDigitScheme needs table 0061 (we dont have that, but include it anyway)
-tableIds.Add("0363"); // CX_CompositeId.AssigningAuthority.NamespaceId needs table 0363
-tableIds.Add("0301"); // CX_CompositeId.AssigningAuthority.UniversalIDType needs table 0301
-tableIds.Add("0203"); // CX_CompositeId.IdentifierTypeCode needs table 0203
-tableIds.Add(""); // CX_CompositeId.AssigningFacility.NamespaceId needs some unknown table - leave it blank.
-tableIds.Add("0301"); // CX_CompositeId.AssigningFacility.UniversalIDType needs 0301 again (include it again)
+	```
+	Using tables in folder:C:\Users\glen\Documents\HL7Enumerator\Example1\bin\Debug\ExampleTables
+	```
+	2. Look at the DataType (eg CX) to determine the number of Coded Elements in total.
+	A CX data has 6 Coded elements. Each element needs a corresponding table name.
 
-Console.WriteLine("Table Ids required for PID.5 (CX)");
-tableIds.ForEach(t=> Console.WriteLine($"  {t}"));
+	Add Required Table names to a String List in the order that they will be constructed.
+	If you dont have or care about a particular element, then leave a empty entry for that
+	table in the list.
 
+	Table Ids required for PID.5 (CX)
+	  0061
+	  0363
+	  0301
+	  0203
+	  _empty_
+	  0301
+
+	  
+	```
+	// You will need 1 table reference for each Coded Item, in exact order that they will be constructed.
+	Console.WriteLine("Add Required Table names to a String List IN Constructor Order\r\n");
+	var tableIds = new List<string>();
+	tableIds.Add("0061"); // CX_CompositeId.CheckDigitScheme needs table 0061 (we dont have that, but include it anyway)
+	tableIds.Add("0363"); // CX_CompositeId.AssigningAuthority.NamespaceId needs table 0363
+	tableIds.Add("0301"); // CX_CompositeId.AssigningAuthority.UniversalIDType needs table 0301
+	tableIds.Add("0203"); // CX_CompositeId.IdentifierTypeCode needs table 0203
+	tableIds.Add(""); // CX_CompositeId.AssigningFacility.NamespaceId needs some unknown table - leave it blank.
+	tableIds.Add("0301"); // CX_CompositeId.AssigningFacility.UniversalIDType needs 0301 again (include it again)
+	```
+
+_Note: Different CXs will have different purposes, this list of TableIds is suitable for PID 5, but 
+other CX data types will need their own table list._
+
+Now we can simply Cast the PID.5 element as an IEnumerable of CXs withe the _AsCX**s** method 
+passing in the `TableIds` and `TableProvider`.
+
+```
 var validatedPatientIds = ids.AsCXs(tableIds, tablesFromFolder);
+```
+
+Outputing the objects shows that the nested properties are automatically linked and
+validated against the tables.
+
+```
 c = 0;
 validatedPatientIds.ToList().ForEach(id =>
    {
@@ -522,13 +694,44 @@ validatedPatientIds.ToList().ForEach(id =>
 
    }
 );
+```
+
+```
+ID 1 001677980
+  CheckDigitScheme                  :         Valid: No
+  AssigningAuthority.NamespaceId    :         Valid:
+  AssigningAuthority.UniversalIdType:         Valid:
+  IdentifierTypeCode                :         Valid: No
+  AssigningFacility.NamespaceId     :         Valid:
+  AssigningFacility.UniversalIdType :         Valid:
+
+ID 2 212323112
+  CheckDigitScheme                  :         Valid: No
+  AssigningAuthority.NamespaceId    :    AUTH Valid: No
+  AssigningAuthority.UniversalIdType:         Valid: No
+  IdentifierTypeCode                :      MR Valid: Yes Medical record number
+  AssigningFacility.NamespaceId     : TESTING Valid: No
+  AssigningFacility.UniversalIdType :         Valid: No
+
+```
+
+# Composing messages
+
+While it is not the primary purpose of this libary at this time to compose messages, 
+the ToString() in both DataTypes Objects and the HL7Element make this possible.
 
 
-DisplayComposingMessages();
+##  Compose a Segment using DataTypes
 
-// Compose a Segment
-Console.WriteLine("\r\n Composing a Segment using DataTypes");
-// Composed PID: PID||1234567^4^M11^ADT01^MR^University Hospital|1234567^4^M11^ADT01^MR^University Hospital~8003608833357361^^^AUSHIC^NI^
+Compose the following PID Segment.
+
+```
+PID||1234567^4^M11^ADT01^MR^University Hospital|1234567^4^M11^ADT01^MR^University Hospital~8003608833357361^^^AUSHIC^NI^
+```
+
+We'll make a IEnumerable<CX_CompositeId>;  
+
+```
 var patientIdentifiers = new List<CX_CompositeId>()
 {
   new CX_CompositeId()
@@ -548,9 +751,20 @@ var patientIdentifiers = new List<CX_CompositeId>()
   }
 };
 
+`PID.2` is a legacy field containing only a single CX.  But `PID.3` is a repeating field
+of CX.
+
+```
 // Compose a PID 
 var pid = new HL7Segment("PID");
 pid.SetField(2, patientIdentifiers.First());
 pid.SetField(3, patientIdentifiers.AsElement());
 
 Console.WriteLine("\r\nComposed PID: " + pid);
+```
+
+
+```
+Composed PID: PID||1234567^4^M11^ADT01^MR^University Hospital|1234567^4^M11^ADT01^MR^University Hospital~8003608833357361^^^AUSHIC^NI^
+```
+----------------------------------------------------------------------------
